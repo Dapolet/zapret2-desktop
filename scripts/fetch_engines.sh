@@ -47,8 +47,8 @@ if [[ ! -d "$Z2_DIR" ]]; then
     mkdir -p "$Z2_DIR"
     unzip -q "$CACHE/zapret2.zip" -d "$Z2_DIR"
 fi
-FLOW_ROOT="$(find "$FLOW_DIR" -mindepth 1 -maxdepth 1 -type d | head -1)"
-Z2_ROOT="$(find "$Z2_DIR" -mindepth 1 -maxdepth 1 -type d | head -1)"
+FLOW_ROOT="$(find "$FLOW_DIR" -mindepth 1 -maxdepth 1 -type d ! -name "__MACOSX" | head -1)"
+Z2_ROOT="$(find "$Z2_DIR" -mindepth 1 -maxdepth 1 -type d ! -name "__MACOSX" | head -1)"
 
 echo "==> installing Flowseal lists, Lua and fake payloads"
 cp -f "$FLOW_ROOT"/lists/* "$RES/lists/"
@@ -68,7 +68,7 @@ case "$OS-$ARCH" in
             mkdir -p "$ZAPRET_DIR"
             tar -xzf "$CACHE/zapret.tar.gz" -C "$ZAPRET_DIR"
         fi
-        ZAPRET_ROOT="$(find "$ZAPRET_DIR" -mindepth 1 -maxdepth 1 -type d | head -1)"
+        ZAPRET_ROOT="$(find "$ZAPRET_DIR" -mindepth 1 -maxdepth 1 -type d ! -name "__MACOSX" | head -1)"
         make -C "$ZAPRET_ROOT/tpws" mac
         mkdir -p "$RES/engines/macos"
         cp -f "$ZAPRET_ROOT/tpws/tpws" "$RES/engines/macos/tpws"
