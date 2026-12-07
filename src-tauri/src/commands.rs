@@ -60,7 +60,10 @@ pub async fn get_bootstrap(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Bootstrap, String> {
-    let (profiles, warnings) = state.profiles();
+    let (profiles, warnings) = match state.daemon.request(&Request::Profiles).await {
+        Ok(Response::Profiles { profiles }) => (profiles, Vec::new()),
+        _ => state.profiles(),
+    };
     let (status, daemon_version) = match state.daemon.request(&Request::Status).await {
         Ok(Response::Status(status)) => {
             let version = match state
@@ -115,8 +118,16 @@ pub async fn get_bootstrap(
 
 #[tauri::command]
 pub async fn get_profiles(state: State<'_, AppState>) -> Result<ProfilesResponse, String> {
-    let (profiles, warnings) = state.profiles();
-    Ok(ProfilesResponse { profiles, warnings })
+    match state.daemon.request(&Request::Profiles).await {
+        Ok(Response::Profiles { profiles }) => Ok(ProfilesResponse {
+            profiles,
+            warnings: Vec::new(),
+        }),
+        _ => {
+            let (profiles, warnings) = state.profiles();
+            Ok(ProfilesResponse { profiles, warnings })
+        }
+    }
 }
 
 #[tauri::command]
@@ -143,9 +154,13 @@ pub async fn start_profile(
     mode: BypassMode,
 ) -> Result<Status, String> {
     state.daemon.ensure_running().await?;
-    let profile = state
-        .find_profile(&id)
-        .ok_or_else(|| format!("profile '{id}' was not found"))?;
+    let profile = match state.daemon.request(&Request::Profiles).await {
+        Ok(Response::Profiles { profiles }) => {
+            profiles.into_iter().find(|profile| profile.id == id)
+        }
+        _ => state.find_profile(&id),
+    }
+    .ok_or_else(|| format!("profile '{id}' was not found"))?;
     match state
         .daemon
         .request(&Request::Start {
@@ -286,7 +301,10 @@ pub async fn check_updates(
 
 async fn collect_updates(state: &AppState) -> Vec<UpdateCheck> {
     let config = state.config.lock().updates.clone();
-    let installed = state.installed_versions();
+    let installed = match state.daemon.request(&Request::InstalledVersions).await {
+        Ok(Response::Installed { versions }) => versions,
+        _ => state.installed_versions(),
+    };
     let checks = state.updater.check_all(&config, &installed).await;
     *state.updates.lock() = checks.clone();
     checks
@@ -343,6 +361,26 @@ pub async fn import_update(
     let bytes = response.bytes().await.map_err(|err| err.to_string())?;
     if bytes.len() > 256 * 1024 * 1024 {
         return Err("release asset is larger than 256 MB".into());
+    }
+
+    if state.daemon.ping().await {
+        let response = state
+            .daemon
+            .request(&Request::ImportStrategy {
+                source_id: source_id.clone(),
+                version: check.latest_tag.clone(),
+                filename: asset.name.clone(),
+                bytes: bytes.to_vec(),
+            })
+            .await?;
+        if let Response::Profiles { profiles } = response {
+            let _ = app.emit("profiles-changed", ());
+            return Ok(ProfilesResponse {
+                profiles,
+                warnings: Vec::new(),
+            });
+        }
+        return Err("unexpected daemon response while importing the strategy".into());
     }
 
     state

@@ -1,9 +1,12 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Mutex, Notify};
+use z2_core::flowseal;
 use z2_core::ipc::{Request, Response};
-use z2_core::profile::validate_runtime_profile;
+use z2_core::profile::{builtin_profiles, validate_runtime_profile, EngineKind, Profile};
+use z2_core::strategy_store::StrategyStore;
 use z2_core::Result;
 
 use crate::logging::LogBuffer;
@@ -286,6 +289,69 @@ async fn handle_request(
                 false,
             )
         }
+        Request::Profiles => {
+            let guard = supervisor.lock().await;
+            (
+                Response::Profiles {
+                    profiles: daemon_profiles(&guard),
+                },
+                false,
+            )
+        }
+        Request::InstalledVersions => {
+            let guard = supervisor.lock().await;
+            (
+                Response::Installed {
+                    versions: daemon_installed_versions(&guard),
+                },
+                false,
+            )
+        }
+        Request::ImportStrategy {
+            source_id,
+            version,
+            filename,
+            bytes,
+        } => {
+            if bytes.len() > 256 * 1024 * 1024 {
+                return (
+                    Response::Error {
+                        code: "too-large".into(),
+                        message: "strategy archive is larger than 256 MB".into(),
+                    },
+                    false,
+                );
+            }
+            let guard = supervisor.lock().await;
+            let store = StrategyStore::new(guard.paths().strategies.clone());
+            match store.install_archive(&source_id, &version, &filename, &bytes) {
+                Ok(bundle) => match flowseal::parse_bundle(&bundle.path, &bundle.version) {
+                    Ok(_) => (
+                        Response::Profiles {
+                            profiles: daemon_profiles(&guard),
+                        },
+                        false,
+                    ),
+                    Err(err) => {
+                        let _ = store.remove(&source_id, &version);
+                        (
+                            Response::Error {
+                                code: "invalid-bundle".into(),
+                                message: err.to_string(),
+                            },
+                            false,
+                        )
+                    }
+                },
+                Err(err) => (
+                    Response::Error {
+                        code: "import-failed".into(),
+                        message: err.to_string(),
+                    },
+                    false,
+                ),
+            }
+        }
         Request::Probe { target, timeout_ms } => {
             let guard = supervisor.lock().await;
             let result = guard.probe(&target, timeout_ms).await;
@@ -342,6 +408,55 @@ async fn handle_request(
             )
         }
     }
+}
+
+fn daemon_profiles(supervisor: &Supervisor) -> Vec<Profile> {
+    let mut profiles = builtin_profiles(EngineKind::current(), &supervisor.paths().resources);
+    let store = StrategyStore::new(supervisor.paths().strategies.clone());
+    for bundle in store.list() {
+        let active = store
+            .active(&bundle.source_id)
+            .map(|active| active.version == bundle.version)
+            .unwrap_or(false);
+        if !active {
+            continue;
+        }
+        match flowseal::parse_bundle(&bundle.path, &bundle.version) {
+            Ok(parsed) => profiles.extend(parsed),
+            Err(err) => tracing::warn!("cannot parse {}: {err}", bundle.path.display()),
+        }
+    }
+    profiles.sort_by(|a, b| {
+        b.builtin
+            .cmp(&a.builtin)
+            .then_with(|| a.source.label().cmp(&b.source.label()))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    profiles
+}
+
+fn daemon_installed_versions(supervisor: &Supervisor) -> HashMap<String, String> {
+    let mut versions = HashMap::new();
+    let store = StrategyStore::new(supervisor.paths().strategies.clone());
+    for bundle in store.list() {
+        if let Some(active) = store.active(&bundle.source_id) {
+            if active.version == bundle.version {
+                versions.insert(bundle.source_id.clone(), bundle.version);
+            }
+        }
+    }
+    for (id, file) in [
+        ("zapret2", "engines/VERSION"),
+        ("tg-ws-proxy", "engines/tg-ws-proxy-rs.VERSION"),
+    ] {
+        if let Ok(version) = std::fs::read_to_string(supervisor.paths().resources.join(file)) {
+            let version = version.trim();
+            if !version.is_empty() {
+                versions.insert(id.to_string(), version.to_string());
+            }
+        }
+    }
+    versions
 }
 
 #[cfg(unix)]

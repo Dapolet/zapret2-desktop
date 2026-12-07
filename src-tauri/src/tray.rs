@@ -1,7 +1,7 @@
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
-use z2_core::ipc::Request;
+use z2_core::ipc::{Request, Response};
 
 use crate::state::AppState;
 
@@ -64,7 +64,10 @@ async fn start_from_tray(app: AppHandle) {
     let profile = match id {
         Some(id) => state.find_profile(&id),
         None => {
-            let profiles = state.profiles().0;
+            let profiles = match state.daemon.request(&Request::Profiles).await {
+                Ok(Response::Profiles { profiles }) => profiles,
+                _ => state.profiles().0,
+            };
             z2_core::profile::recommended_profile(&profiles).cloned()
         }
     };

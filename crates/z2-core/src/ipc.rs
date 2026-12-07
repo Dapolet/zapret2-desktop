@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::profile::{BypassMode, EngineKind, Profile};
@@ -21,6 +23,14 @@ pub enum Request {
         limit: usize,
     },
     ClearLogs,
+    Profiles,
+    InstalledVersions,
+    ImportStrategy {
+        source_id: String,
+        version: String,
+        filename: String,
+        bytes: Vec<u8>,
+    },
     Probe {
         target: String,
         timeout_ms: u64,
@@ -47,6 +57,12 @@ pub enum Response {
     Logs {
         entries: Vec<LogEntry>,
         next_seq: u64,
+    },
+    Profiles {
+        profiles: Vec<Profile>,
+    },
+    Installed {
+        versions: HashMap<String, String>,
     },
     Probe(ProbeResult),
     Doctor(DoctorReport),
