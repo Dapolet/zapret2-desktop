@@ -4,6 +4,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
+use z2_core::ipc::{Request, Response};
+
 use crate::state::AppState;
 
 /// Background release watcher. It never mutates the installed strategy set;
@@ -16,7 +18,10 @@ pub fn spawn(app: AppHandle) {
             let state = app.state::<AppState>();
             let config = state.config.lock().updates.clone();
             if !first_pass || config.check_on_start {
-                let installed = state.installed_versions();
+                let installed = match state.daemon.request(&Request::InstalledVersions).await {
+                    Ok(Response::Installed { versions }) => versions,
+                    _ => state.installed_versions(),
+                };
                 let checks = state.updater.check_all(&config, &installed).await;
                 *state.updates.lock() = checks.clone();
 

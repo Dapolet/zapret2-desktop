@@ -122,14 +122,27 @@ impl Platform for WindowsPlatform {
     }
 
     fn is_elevated(&self) -> bool {
-        // Avoid a link-time dependency on shell32 for one boolean: `net
-        // session` only succeeds in an elevated token.
-        Command::new("net")
+        // `net session` only succeeds for an elevated token, but it depends on
+        // the Server service. SYSTEM (the scheduled-task identity) is always
+        // privileged, so recognise it explicitly as a fallback.
+        let net_session = Command::new("net")
             .arg("session")
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status()
             .map(|status| status.success())
+            .unwrap_or(false);
+        if net_session {
+            return true;
+        }
+        Command::new("whoami")
+            .output()
+            .map(|output| {
+                let name = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
+                name.contains("nt authority\\system")
+                    || name.contains("nt authority\\local service")
+                    || name.contains("nt authority\\network service")
+            })
             .unwrap_or(false)
     }
 

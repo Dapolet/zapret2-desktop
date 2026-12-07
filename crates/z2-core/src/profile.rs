@@ -551,25 +551,40 @@ mod tests {
     #[test]
     fn resolves_relative_resource_paths() {
         let base = Path::new("/opt/z2/resources");
-        let resolved =
-            resolve_resource_paths(&["lists/a.txt".into(), "/absolute/b.txt".into()], base);
-        assert_eq!(resolved[0], "/opt/z2/resources/lists/a.txt");
-        assert_eq!(resolved[1], "/absolute/b.txt");
+        let absolute = if cfg!(windows) {
+            Path::new(r"C:\absolute\b.txt")
+        } else {
+            Path::new("/absolute/b.txt")
+        };
+        let resolved = resolve_resource_paths(
+            &["lists/a.txt".into(), absolute.display().to_string()],
+            base,
+        );
+        assert_eq!(resolved[0], base.join("lists/a.txt").display().to_string());
+        assert_eq!(resolved[1], absolute.display().to_string());
     }
 
     #[test]
     fn resolves_only_path_bearing_arguments() {
         let base = Path::new("/opt/z2/resources");
+        let absolute = if cfg!(windows) {
+            r"C:\absolute\list.txt"
+        } else {
+            "/absolute/list.txt"
+        };
         let args = vec![
             "--lua-init=@lua/a.lua".to_string(),
             "--debug=1".to_string(),
-            "--hostlist=/absolute/list.txt".to_string(),
+            format!("--hostlist={absolute}"),
             "--split-pos=1,midsld".to_string(),
         ];
         let resolved = resolve_profile_args(&args, base);
-        assert_eq!(resolved[0], "--lua-init=@/opt/z2/resources/lua/a.lua");
+        assert_eq!(
+            resolved[0],
+            format!("--lua-init=@{}", base.join("lua/a.lua").display())
+        );
         assert_eq!(resolved[1], "--debug=1");
-        assert_eq!(resolved[2], "--hostlist=/absolute/list.txt");
+        assert_eq!(resolved[2], format!("--hostlist={absolute}"));
         assert_eq!(resolved[3], "--split-pos=1,midsld");
     }
 
