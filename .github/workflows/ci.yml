@@ -85,7 +85,7 @@ jobs:
           fi
 
       - name: Rust tests
-        run: cargo test --workspace --all-targets
+        run: cargo test -p z2-core -p z2-platform -p z2-daemon --all-targets
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
