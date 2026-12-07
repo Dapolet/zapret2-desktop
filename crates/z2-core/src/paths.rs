@@ -120,7 +120,11 @@ impl Paths {
         {
             self.runtime.join("daemon.sock")
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            PathBuf::from(r"\\.\pipe\zapret2-desktop")
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             self.runtime.join("daemon.port")
         }

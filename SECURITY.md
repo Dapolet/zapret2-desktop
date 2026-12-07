@@ -20,9 +20,10 @@ The daemon treats the GUI as **untrusted input**:
 - The daemon uses `Command` with an argument vector (no shell), so argument
   quoting cannot become shell injection.
 
-On Windows the named-pipe transport is still a TODO. When it lands it must use a
-DACL restricted to SYSTEM, Administrators and the owner user, and enforce the
-same profile validation.
+On Windows the helper listens on `\\.\pipe\zapret2-desktop` with remote clients
+rejected and enforces the same profile validation. Applying a restrictive
+DACL (SYSTEM, Administrators, owner user) is the next hardening step; the
+default pipe ACL is the current limitation.
 
 ## What the daemon can do
 

@@ -28,7 +28,7 @@
 
 ## M2 — Windows parity
 
-- [ ] Windows named-pipe transport (server + client).
+- [x] Windows named-pipe transport (server + client).
 - [ ] Verify the SYSTEM scheduled task install/uninstall.
 - [ ] Test imported Flowseal 2.0.0 profiles with WinDivert.
 - [ ] Monitor/WinDivert conflict diagnosis (FWP_E_IN_USE, antivirus).

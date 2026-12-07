@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Mutex, Notify};
 use z2_core::ipc::{Request, Response};
 use z2_core::profile::validate_runtime_profile;
@@ -8,7 +9,7 @@ use z2_core::Result;
 use crate::logging::LogBuffer;
 use crate::supervisor::Supervisor;
 
-#[cfg_attr(not(unix), allow(dead_code))]
+#[cfg_attr(not(any(unix, windows)), allow(dead_code))]
 pub struct Server {
     socket: std::path::PathBuf,
     supervisor: Arc<Mutex<Supervisor>>,
@@ -60,7 +61,7 @@ impl Server {
                             let logs = self.logs.clone();
                             let shutdown = self.shutdown.clone();
                             tokio::spawn(async move {
-                                if let Err(err) = handle_connection(stream, supervisor, logs, shutdown).await {
+                                if let Err(err) = handle_stream(stream, supervisor, logs, shutdown).await {
                                     tracing::warn!("connection closed with error: {err}");
                                 }
                             });
@@ -78,24 +79,67 @@ impl Server {
         Ok(())
     }
 
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     pub async fn run(self) -> Result<()> {
-        Err(Error::unsupported(
-            "the Windows named-pipe transport is not implemented yet",
+        use tokio::net::windows::named_pipe::ServerOptions;
+
+        let pipe_name = self.socket.to_string_lossy().to_string();
+        let mut server = ServerOptions::new()
+            .first_pipe_instance(true)
+            .reject_remote_clients(true)
+            .create(&pipe_name)?;
+        self.logs
+            .info("daemon", format!("listening on {pipe_name}"));
+
+        loop {
+            tokio::select! {
+                _ = self.shutdown.notified() => break,
+                connected = server.connect() => {
+                    if let Err(err) = connected {
+                        self.logs.warn("daemon", format!("pipe connect failed: {err}"));
+                        continue;
+                    }
+                    // Create the next instance before handing this one to a
+                    // task, otherwise a second client would get ERROR_PIPE_BUSY.
+                    let next = ServerOptions::new()
+                        .reject_remote_clients(true)
+                        .create(&pipe_name)?;
+                    let stream = server;
+                    server = next;
+                    let supervisor = self.supervisor.clone();
+                    let logs = self.logs.clone();
+                    let shutdown = self.shutdown.clone();
+                    tokio::spawn(async move {
+                        if let Err(err) = handle_stream(stream, supervisor, logs, shutdown).await {
+                            tracing::warn!("connection closed with error: {err}");
+                        }
+                    });
+                }
+            }
+        }
+
+        self.logs.info("daemon", "server stopped");
+        Ok(())
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    pub async fn run(self) -> Result<()> {
+        Err(z2_core::Error::unsupported(
+            "no IPC transport for this operating system",
         ))
     }
 }
 
-#[cfg(unix)]
-async fn handle_connection(
-    stream: tokio::net::UnixStream,
+async fn handle_stream<S>(
+    stream: S,
     supervisor: Arc<Mutex<Supervisor>>,
     logs: Arc<LogBuffer>,
     shutdown: Arc<Notify>,
-) -> Result<()> {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-
-    let (read_half, mut write_half) = stream.into_split();
+) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let (read_half, mut write_half) = tokio::io::split(stream);
     let mut reader = BufReader::new(read_half);
     let mut line = String::new();
 

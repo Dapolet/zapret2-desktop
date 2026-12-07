@@ -16,17 +16,28 @@ pub struct DaemonClient {
 
 impl DaemonClient {
     pub fn new(paths: &Paths) -> Self {
+        #[cfg(windows)]
+        let fallback = PathBuf::from(r"\\.\pipe\zapret2-desktop-dev");
+        #[cfg(not(windows))]
+        let fallback = paths.data.join("runtime/daemon.sock");
         Self {
             primary: paths.socket_path(),
-            fallback: paths.data.join("runtime/daemon.sock"),
+            fallback,
         }
     }
 
     pub fn active_socket(&self) -> PathBuf {
-        if self.primary.exists() {
+        #[cfg(windows)]
+        {
             self.primary.clone()
-        } else {
-            self.fallback.clone()
+        }
+        #[cfg(not(windows))]
+        {
+            if self.primary.exists() {
+                self.primary.clone()
+            } else {
+                self.fallback.clone()
+            }
         }
     }
 
@@ -59,6 +70,7 @@ impl DaemonClient {
             return Ok(());
         }
         let binary = find_daemon_binary()?;
+        #[cfg(not(windows))]
         if let Some(parent) = self.fallback.parent() {
             std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
         }
@@ -88,40 +100,55 @@ impl DaemonClient {
 
     #[cfg(unix)]
     async fn request_on(&self, socket: &Path, request: &Request) -> Result<Response, String> {
-        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-
         let stream = tokio::net::UnixStream::connect(socket)
             .await
             .map_err(|err| format!("{}: {err}", socket.display()))?;
-        let (read_half, mut write_half) = stream.into_split();
-        let mut encoded = serde_json::to_string(request).map_err(|err| err.to_string())?;
-        encoded.push('\n');
-        write_half
-            .write_all(encoded.as_bytes())
-            .await
-            .map_err(|err| err.to_string())?;
-        write_half.flush().await.map_err(|err| err.to_string())?;
-
-        let mut reader = BufReader::new(read_half);
-        let mut line = String::new();
-        let read = tokio::time::timeout(Duration::from_secs(20), reader.read_line(&mut line))
-            .await
-            .map_err(|_| "daemon response timed out".to_string())?
-            .map_err(|err| err.to_string())?;
-        if read == 0 {
-            return Err("daemon closed the connection".into());
-        }
-        let response: Response =
-            serde_json::from_str(line.trim()).map_err(|err| err.to_string())?;
-        match response {
-            Response::Error { message, .. } => Err(message),
-            other => Ok(other),
-        }
+        request_stream(stream, request).await
     }
 
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    async fn request_on(&self, socket: &Path, request: &Request) -> Result<Response, String> {
+        use tokio::net::windows::named_pipe::ClientOptions;
+        let stream = ClientOptions::new()
+            .open(socket)
+            .map_err(|err| format!("{}: {err}", socket.display()))?;
+        request_stream(stream, request).await
+    }
+
+    #[cfg(not(any(unix, windows)))]
     async fn request_on(&self, _socket: &Path, _request: &Request) -> Result<Response, String> {
-        Err("the Windows named-pipe transport is not implemented yet".into())
+        Err("no IPC transport for this operating system".into())
+    }
+}
+
+async fn request_stream<S>(stream: S, request: &Request) -> Result<Response, String>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let (read_half, mut write_half) = tokio::io::split(stream);
+    let mut encoded = serde_json::to_string(request).map_err(|err| err.to_string())?;
+    encoded.push('\n');
+    write_half
+        .write_all(encoded.as_bytes())
+        .await
+        .map_err(|err| err.to_string())?;
+    write_half.flush().await.map_err(|err| err.to_string())?;
+
+    let mut reader = BufReader::new(read_half);
+    let mut line = String::new();
+    let read = tokio::time::timeout(Duration::from_secs(20), reader.read_line(&mut line))
+        .await
+        .map_err(|_| "daemon response timed out".to_string())?
+        .map_err(|err| err.to_string())?;
+    if read == 0 {
+        return Err("daemon closed the connection".into());
+    }
+    let response: Response = serde_json::from_str(line.trim()).map_err(|err| err.to_string())?;
+    match response {
+        Response::Error { message, .. } => Err(message),
+        other => Ok(other),
     }
 }
 

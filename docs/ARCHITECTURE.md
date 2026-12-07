@@ -45,8 +45,7 @@ the helper stops the engine and clears firewall rules.
 
 ## IPC
 
-- Windows: named pipe `\\.\pipe\zapret2-desktop` (transport TODO; the GUI returns
-  a clear error on Windows until the pipe server lands).
+- Windows: named pipe `\\.\pipe\zapret2-desktop`, remote clients rejected.
 - Linux/macOS: Unix socket `/run/zapret2-desktop/daemon.sock` or
   `/var/run/zapret2-desktop/daemon.sock`, with a per-user fallback in
   `<data>/runtime/daemon.sock` for development.
@@ -119,8 +118,8 @@ upstream's `make mac` target.
   imported profile omits them, they are added from the parsed capture spec.
 - The helper runs as SYSTEM via a scheduled task (`schtasks /SC ONSTART /RU SYSTEM`).
 - WinDivert loads on demand; no permanent driver service is installed by us.
-- The named-pipe IPC transport is still a TODO; the rest of the Windows path is
-  in place for the next milestone.
+- The named-pipe IPC transport is implemented; a restrictive pipe DACL is the
+  remaining hardening item.
 
 ## Strategy store and updates
 
