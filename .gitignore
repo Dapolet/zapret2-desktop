@@ -1,0 +1,19 @@
+# Build output
+/target
+/dist
+/node_modules
+/src-tauri/gen
+/src-tauri/binaries/*
+!/src-tauri/binaries/.gitkeep
+
+# Downloaded / built engines and release payloads
+/resources/engines/*
+!/resources/engines/VERSION
+!/resources/engines/tg-ws-proxy-rs.VERSION
+/.cache
+
+# Local artifacts
+*.log
+.DS_Store
+.env
+.env.*

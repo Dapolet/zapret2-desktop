@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test & build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+            script: bash
+          - name: Linux x86_64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            script: bash
+          - name: Windows x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            script: pwsh
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
+            nftables
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Type-check and build frontend
+        run: |
+          npm run check
+          npm run build
+
+      - name: Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Fetch pinned engine payloads
+        shell: bash
+        run: |
+          if [[ "${{ matrix.script }}" == "pwsh" ]]; then
+            pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/fetch_engines.ps1
+          else
+            bash scripts/fetch_engines.sh
+          fi
+
+      - name: Build and stage the privileged helper
+        shell: bash
+        run: |
+          if [[ "${{ matrix.script }}" == "pwsh" ]]; then
+            pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/stage-daemon.ps1 release
+          else
+            bash scripts/stage-daemon.sh release
+          fi
+
+      - name: Rust tests
+        run: cargo test --workspace --all-targets
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build the desktop application
+        run: npx tauri build --no-bundle
+
+      - name: Build installers (smoke)
+        if: runner.os != 'Linux'
+        run: |
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            npx tauri build --bundles app
+          else
+            npx tauri build --bundles nsis
+          fi
+        shell: bash
+
+      - name: Build installers (Linux)
+        if: runner.os == 'Linux'
+        run: npx tauri build --bundles deb

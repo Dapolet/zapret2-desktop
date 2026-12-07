@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/z2-core",
+    "crates/z2-platform",
+    "crates/z2-daemon",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["zapret2-desktop contributors"]
+
+[workspace.dependencies]
+z2-core = { path = "crates/z2-core" }
+z2-platform = { path = "crates/z2-platform" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+tar = "0.4"
+semver = "1"
+directories = "6"
+parking_lot = "0.13"
+uuid = { version = "1", features = ["v4", "serde"] }
+toml = "1"
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+libc = "0.2"
