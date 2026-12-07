@@ -44,6 +44,10 @@ jobs:
           cargo build --release -p z2-daemon --target aarch64-apple-darwin
           cargo build --release -p z2-daemon --target x86_64-apple-darwin
           mkdir -p src-tauri/binaries
+          cp target/aarch64-apple-darwin/release/z2-daemon \
+            src-tauri/binaries/z2-daemon-aarch64-apple-darwin
+          cp target/x86_64-apple-darwin/release/z2-daemon \
+            src-tauri/binaries/z2-daemon-x86_64-apple-darwin
           lipo -create \
             target/aarch64-apple-darwin/release/z2-daemon \
             target/x86_64-apple-darwin/release/z2-daemon \
