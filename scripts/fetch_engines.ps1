@@ -44,6 +44,8 @@ $z2Root = Get-ChildItem $z2Dir -Directory | Where-Object { $_.Name -ne "__MACOSX
 
 Write-Host "==> installing Flowseal lists, Lua and fake payloads"
 Copy-Item -Force (Join-Path $flowRoot "lists\*") (Join-Path $Res "lists")
+Copy-Item -Force (Join-Path $flowRoot "LICENSE.txt") (Join-Path $Res "LICENSE.flowseal.txt") -ErrorAction SilentlyContinue
+Copy-Item -Force (Join-Path $z2Root "docs\LICENSE.txt") (Join-Path $Res "LICENSE.zapret2.txt") -ErrorAction SilentlyContinue
 Copy-Item -Force (Join-Path $flowRoot "lua\*") (Join-Path $Res "lua")
 Get-ChildItem (Join-Path $flowRoot "bin") -Filter *.bin | ForEach-Object { Copy-Item -Force $_.FullName (Join-Path $Res "bin") }
 Get-ChildItem (Join-Path $z2Root "lua") -Filter *.lua | ForEach-Object {

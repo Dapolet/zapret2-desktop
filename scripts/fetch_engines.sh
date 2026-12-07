@@ -52,6 +52,8 @@ Z2_ROOT="$(find "$Z2_DIR" -mindepth 1 -maxdepth 1 -type d ! -name "__MACOSX" | h
 
 echo "==> installing Flowseal lists, Lua and fake payloads"
 cp -f "$FLOW_ROOT"/lists/* "$RES/lists/"
+cp -f "$FLOW_ROOT/LICENSE.txt" "$RES/LICENSE.flowseal.txt" 2>/dev/null || true
+cp -f "$Z2_ROOT/docs/LICENSE.txt" "$RES/LICENSE.zapret2.txt" 2>/dev/null || true
 cp -f "$FLOW_ROOT"/lua/* "$RES/lua/"
 find "$FLOW_ROOT/bin" -maxdepth 1 -type f -name "*.bin" -exec cp -f {} "$RES/bin/" \;
 cp -fn "$Z2_ROOT"/lua/*.lua "$RES/lua/" 2>/dev/null || true
@@ -69,6 +71,7 @@ case "$OS-$ARCH" in
             tar -xzf "$CACHE/zapret.tar.gz" -C "$ZAPRET_DIR"
         fi
         ZAPRET_ROOT="$(find "$ZAPRET_DIR" -mindepth 1 -maxdepth 1 -type d ! -name "__MACOSX" | head -1)"
+        cp -f "$ZAPRET_ROOT/docs/LICENSE.txt" "$RES/LICENSE.zapret.txt" 2>/dev/null || true
         make -C "$ZAPRET_ROOT/tpws" mac
         mkdir -p "$RES/engines/macos"
         cp -f "$ZAPRET_ROOT/tpws/tpws" "$RES/engines/macos/tpws"
