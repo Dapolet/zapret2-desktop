@@ -49,7 +49,8 @@ impl Platform for WindowsPlatform {
         let program = self.engine_binary(paths)?;
         let engine_dir = program
             .parent()
-            .ok_or_else(|| Error::Other("engine path has no parent".into()))?;
+            .ok_or_else(|| Error::Other("engine path has no parent".into()))?
+            .to_path_buf();
 
         let mut args = resolve_profile_args(&profile.args, &paths.resources);
         if !args.iter().any(|arg| arg.starts_with("--wf-tcp-out=")) {
@@ -77,7 +78,7 @@ impl Platform for WindowsPlatform {
         let mut env = Vec::new();
         if let Some(path) = std::env::var_os("PATH") {
             let mut paths_vec: Vec<PathBuf> = std::env::split_paths(&path).collect();
-            paths_vec.insert(0, engine_dir.to_path_buf());
+            paths_vec.insert(0, engine_dir.clone());
             if let Ok(joined) = std::env::join_paths(paths_vec) {
                 env.push(("PATH".to_string(), joined.to_string_lossy().into_owned()));
             }
@@ -87,7 +88,7 @@ impl Platform for WindowsPlatform {
             program,
             args,
             env,
-            workdir: Some(engine_dir.to_path_buf()),
+            workdir: Some(engine_dir),
             capture: profile.capture.clone(),
             listen_port: None,
             engine: EngineKind::Winws2,
