@@ -1,6 +1,9 @@
 # zapret2 Desktop
 
 <p align="center">
+  <a href="https://github.com/Dapolet/zapret2-desktop/actions/workflows/ci.yml"><img src="https://github.com/Dapolet/zapret2-desktop/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/Dapolet/zapret2-desktop/actions/workflows/release.yml"><img src="https://github.com/Dapolet/zapret2-desktop/actions/workflows/release.yml/badge.svg" alt="Release" /></a>
+
   <img src="assets/icon.png" width="96" height="96" alt="zapret2 Desktop" />
 </p>
 
